@@ -1,0 +1,464 @@
+import argparse
+import csv
+import os
+from typing import Dict, List, Optional, Tuple
+import rclpy
+from rclpy.node import Node
+from sensor_msgs.msg import JointState
+
+
+GRUPOS_JUNTA: Dict[str, List[str]] = {
+    "braco_direito": [
+        "RShoulderPitch",
+        "RShoulderRoll",
+        "RElbowYaw",
+        "RElbowRoll",
+        "RWristYaw",
+    ],
+    "braco_esquerdo": [
+        "LShoulderPitch",
+        "LShoulderRoll",
+        "LElbowYaw",
+        "LElbowRoll",
+        "LWristYaw",
+    ],
+    "cabeca": ["HeadYaw", "HeadPitch"],
+    "tronco": ["HipRoll", "HipPitch"],
+}
+
+POSICAO_NEUTRA: Dict[str, float] = {
+    "RShoulderPitch": 0.0,
+    "RShoulderRoll": 0.0,
+    "RElbowYaw": 0.0,
+    "RElbowRoll": 0.0,
+    "RWristYaw": 0.0,
+    "LShoulderPitch": 0.0,
+    "LShoulderRoll": 0.0,
+    "LElbowYaw": 0.0,
+    "LElbowRoll": 0.0,
+    "LWristYaw": 0.0,
+    "HeadYaw": 0.0,
+    "HeadPitch": 0.0,
+    "HipRoll": 0.0,
+    "HipPitch": 0.0,
+}
+
+MARCOS_TEMPO: List[Tuple[float, str]] = [
+    (3.25, "P1 ini (3.25s)"),
+    (7.82, "P1→P2 (7.82s)"),
+    (12.00, "P2→P3 (12.0s)"),
+    (15.98, "P3→P4 (15.98s)"),
+    (20.16, "P4→P5 (20.16s)"),
+    (21.88, "P5→P6 (21.88s)"),
+    (28.31, "P6 fim (28.31s)"),
+]
+
+CSV_REF_PADRAO = "trajetoria_pepper_v2_alta_res.csv"
+
+
+def _detect_and_read_csv(path: str) -> Tuple[List[str], List[Dict[str, str]]]:
+    with open(path, mode="r", encoding="utf-8") as f:
+        sample = f.read(2048)
+        f.seek(0)
+        try:
+            dialect = csv.Sniffer().sniff(sample, delimiters=",;\t ")
+        except csv.Error:
+            dialect = csv.excel
+
+        reader = csv.DictReader(f, dialect=dialect)
+        fieldnames = [h.strip() for h in (reader.fieldnames or [])]
+        rows: List[Dict[str, str]] = []
+        for raw_row in reader:
+            if not raw_row:
+                continue
+            clean = {
+                (k.strip() if k else ""): (v.strip() if isinstance(v, str) else "")
+                for k, v in raw_row.items()
+            }
+            rows.append(clean)
+        return fieldnames, rows
+
+
+def carregar_referencia_csv(
+    csv_path: str,
+    juntas: List[str],
+    retornar_neutro: bool = False,
+    duracao_retorno: float = 2.0,
+) -> Dict[str, Tuple[List[float], List[float]]]:
+    fieldnames, rows = _detect_and_read_csv(csv_path)
+    if not fieldnames or not rows:
+        raise ValueError(f"CSV vazio ou sem cabeçalho: {csv_path}")
+
+    time_col = "TimeStamp" if "TimeStamp" in fieldnames else fieldnames[0]
+    tempos: List[float] = []
+    series: Dict[str, List[float]] = {j: [] for j in juntas}
+
+    t0: Optional[float] = None
+    last_t = -0.05
+
+    for row in rows:
+        t_str = row.get(time_col, "")
+        if not t_str:
+            continue
+        t_val = float(t_str)
+        if t0 is None:
+            t0 = t_val
+
+        rel_t = t_val - t0
+        if rel_t <= last_t:
+            rel_t = last_t + 0.05
+        last_t = rel_t
+
+        tempos.append(rel_t)
+        for j in juntas:
+            v_str = row.get(j, "")
+            val = float(v_str) if v_str not in (None, "") else 0.0
+            series[j].append(val)
+
+    if retornar_neutro and tempos:
+        t_final = tempos[-1] + max(0.2, duracao_retorno)
+        tempos.append(t_final)
+        for j in juntas:
+            series[j].append(float(POSICAO_NEUTRA.get(j, 0.0)))
+
+    return {j: (tempos, series[j]) for j in juntas}
+
+
+class JointStatesRecorder(Node):
+    """
+    Grava /joint_states alinhando t = 0.0 ao instante em que o grupo começa
+    a se mover de fato (evitando deslocamento por esperar o comando iniciar).
+    """
+
+    def __init__(self, juntas: List[str], limiar_movimento: float = 0.015):
+        super().__init__("graficos_joint_states_recorder")
+        self.juntas = juntas
+        self.limiar_movimento = limiar_movimento
+
+        self.baseline_pos: Optional[Dict[str, float]] = None
+        self.t_movimento_inicio: Optional[float] = None
+        self.raw_buffer: List[Tuple[float, Dict[str, float]]] = []
+        self.records: List[Dict[str, float]] = []
+
+        self.sub = self.create_subscription(
+            JointState, "/joint_states", self._cb, 50
+        )
+        self.get_logger().info(
+            "Aguardando movimento do grupo em /joint_states... "
+            "(você pode iniciar o movimento.py agora; aperte Ctrl+C ao terminar)"
+        )
+
+    def _now_sec(self) -> float:
+        return self.get_clock().now().nanoseconds / 1e9
+
+    def _cb(self, msg: JointState):
+        now = self._now_sec()
+        if now <= 0.0:
+            return
+
+        pos_map = {n: float(p) for n, p in zip(msg.name, msg.position)}
+        estado_grupo = {j: float(pos_map.get(j, 0.0)) for j in self.juntas}
+
+        if self.t_movimento_inicio is None:
+            if self.baseline_pos is None:
+                self.baseline_pos = dict(estado_grupo)
+                self.raw_buffer.append((now, estado_grupo))
+                return
+
+            # Atualiza levemente a baseline enquanto o robô está parado
+            moveu = any(
+                abs(estado_grupo[j] - self.baseline_pos[j]) > self.limiar_movimento
+                for j in self.juntas
+            )
+            if not moveu:
+                for j in self.juntas:
+                    self.baseline_pos[j] = 0.9 * self.baseline_pos[j] + 0.1 * estado_grupo[j]
+                self.raw_buffer.append((now, estado_grupo))
+                # Mantém só os últimos ~0.5s antes do início
+                if len(self.raw_buffer) > 30:
+                    self.raw_buffer.pop(0)
+                return
+
+            # Movimento detectado! Fixa t = 0 nesse instante
+            self.t_movimento_inicio = now
+            self.get_logger().info(
+                f"Movimento detectado em ROS time {now:.2f}s -> definindo t = 0.0s."
+            )
+
+            # Inclui um pequeno pré-roll (até 0.2s antes) para mostrar o início limpo
+            for t_prev, est_prev in self.raw_buffer:
+                t_rel_prev = t_prev - self.t_movimento_inicio
+                if t_rel_prev >= -0.2:
+                    rec = {"t_rel": t_rel_prev}
+                    rec.update(est_prev)
+                    self.records.append(rec)
+            self.raw_buffer.clear()
+
+        rec = {"t_rel": now - self.t_movimento_inicio}
+        rec.update(estado_grupo)
+        self.records.append(rec)
+
+    def salvar_csv(self, caminho_saida: str):
+        os.makedirs(os.path.dirname(os.path.abspath(caminho_saida)), exist_ok=True)
+        with open(caminho_saida, mode="w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(["t_rel"] + self.juntas)
+            for rec in self.records:
+                writer.writerow(
+                    [f"{rec['t_rel']:.6f}"] + [f"{rec[j]:.8f}" for j in self.juntas]
+                )
+        self.get_logger().info(
+            f"Log salvo em '{caminho_saida}' ({len(self.records)} amostras alinhadas)."
+        )
+
+
+def gravar_ground_truth_ros(
+    juntas: List[str], caminho_saida: str, limiar_movimento: float = 0.015
+) -> str:
+    node = JointStatesRecorder(juntas, limiar_movimento=limiar_movimento)
+    try:
+        while rclpy.ok():
+            rclpy.spin_once(node, timeout_sec=0.1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.salvar_csv(caminho_saida)
+        node.destroy_node()
+    return caminho_saida
+
+
+def carregar_log_gazebo(
+    log_path: str, juntas: List[str]
+) -> Dict[str, Tuple[List[float], List[float]]]:
+    fieldnames, rows = _detect_and_read_csv(log_path)
+    if not fieldnames or not rows:
+        raise ValueError(f"Arquivo de log vazio ou inválido: {log_path}")
+
+    t_col = "t_rel" if "t_rel" in fieldnames else fieldnames[0]
+    tempos: List[float] = []
+    series: Dict[str, List[float]] = {j: [] for j in juntas}
+
+    for row in rows:
+        t_str = row.get(t_col, "")
+        if not t_str:
+            continue
+        tempos.append(float(t_str))
+        for j in juntas:
+            v_str = row.get(j, "")
+            series[j].append(float(v_str) if v_str not in (None, "") else 0.0)
+
+    return {j: (tempos, series[j]) for j in juntas}
+
+
+def _interpolar_serie(
+    t_alvo: List[float], t_orig: List[float], y_orig: List[float]
+) -> List[float]:
+    if not t_orig or not y_orig:
+        return [0.0 for _ in t_alvo]
+    if len(t_orig) == 1:
+        return [y_orig[0] for _ in t_alvo]
+
+    resultado: List[float] = []
+    idx = 0
+    n = len(t_orig)
+    for t in t_alvo:
+        if t <= t_orig[0]:
+            resultado.append(y_orig[0])
+            continue
+        if t >= t_orig[-1]:
+            resultado.append(y_orig[-1])
+            continue
+        while idx < n - 2 and t_orig[idx + 1] < t:
+            idx += 1
+        t1, t2 = t_orig[idx], t_orig[idx + 1]
+        y1, y2 = y_orig[idx], y_orig[idx + 1]
+        if t2 == t1:
+            resultado.append(y2)
+        else:
+            alpha = (t - t1) / (t2 - t1)
+            resultado.append(y1 + alpha * (y2 - y1))
+    return resultado
+
+
+def gerar_graficos(
+    grupo: str,
+    juntas: List[str],
+    cmd_data: Dict[str, Tuple[List[float], List[float]]],
+    gt_data: Dict[str, Tuple[List[float], List[float]]],
+    saida_dir: str,
+    mostrar: bool = False,
+):
+    try:
+        import matplotlib.pyplot as plt
+    except ImportError as exc:
+        raise RuntimeError(
+            "matplotlib não encontrado. Instale com: pip install matplotlib"
+        ) from exc
+
+    os.makedirs(saida_dir, exist_ok=True)
+
+    for junta in juntas:
+        t_cmd, y_cmd = cmd_data[junta]
+        t_gt, y_gt = gt_data[junta]
+
+        if not t_gt or not y_gt:
+            print(f"[AVISO] Sem dados de ground truth para a junta '{junta}'. Pulando.")
+            continue
+
+        y_cmd_interp = _interpolar_serie(t_gt, t_cmd, y_cmd)
+        diffs = [(a - b) ** 2 for a, b in zip(y_cmd_interp, y_gt)]
+        rmse = (sum(diffs) / len(diffs)) ** 0.5
+
+        fig, ax = plt.subplots(figsize=(11, 5))
+
+        ax.plot(
+            t_cmd,
+            y_cmd,
+            label="Enviado (Comando CSV)",
+            linewidth=2.0,
+            linestyle="-",
+        )
+        ax.plot(
+            t_gt,
+            y_gt,
+            label="Ground Truth Gazebo (/joint_states)",
+            linewidth=1.8,
+            linestyle="--",
+        )
+
+        y_min, y_max = ax.get_ylim()
+        span = y_max - y_min if y_max > y_min else 1.0
+
+        for idx_m, (t_mark, rotulo) in enumerate(MARCOS_TEMPO):
+            ax.axvline(
+                x=t_mark,
+                color="gray",
+                linestyle=":",
+                linewidth=1.1,
+                alpha=0.85,
+            )
+            y_pos = y_max - (0.04 + 0.06 * (idx_m % 3)) * span
+            ax.text(
+                t_mark + 0.12,
+                y_pos,
+                rotulo,
+                rotation=90,
+                verticalalignment="top",
+                fontsize=8,
+                color="#333333",
+            )
+
+        ax.set_title(
+            f"{grupo} — {junta} | Comando vs. Ground Truth Gazebo (RMSE: {rmse:.4f} rad)"
+        )
+        ax.set_xlabel("Tempo relativo ao início do movimento (s)")
+        ax.set_ylabel("Posição articular (rad)")
+        ax.grid(True, linestyle="--", alpha=0.35)
+        ax.legend(loc="best")
+
+        fig.tight_layout()
+        caminho_img = os.path.join(saida_dir, f"grafico_{grupo}_{junta}.png")
+        fig.savefig(caminho_img, dpi=150)
+        print(f"[OK] Gerado: {caminho_img}")
+
+        if mostrar:
+            plt.show()
+        else:
+            plt.close(fig)
+
+
+def parse_args(ros_args=None):
+    parser = argparse.ArgumentParser(
+        description="Gera gráficos por junta comparando comando enviado vs. ground truth do Gazebo."
+    )
+    parser.add_argument(
+        "grupo",
+        nargs="?",
+        default="braco_direito",
+        choices=list(GRUPOS_JUNTA.keys()),
+        help="Grupo articular a plotar (padrão: braco_direito)",
+    )
+    parser.add_argument(
+        "--csv",
+        default=CSV_REF_PADRAO,
+        help=f"CSV de referência com os valores enviados (padrão: {CSV_REF_PADRAO})",
+    )
+    parser.add_argument(
+        "--log",
+        default=None,
+        help="Caminho de um CSV já gravado de /joint_states. Se omitido, grava ao vivo via ROS 2.",
+    )
+    parser.add_argument(
+        "--salvar-log",
+        default=None,
+        help="Caminho para salvar o CSV gravado de /joint_states (padrão: log_gazebo_<grupo>.csv)",
+    )
+    parser.add_argument(
+        "--limiar",
+        type=float,
+        default=0.015,
+        help="Desvio mínimo em radianos para detectar o início do movimento (padrão: 0.015)",
+    )
+    parser.add_argument(
+        "--saida-dir",
+        default="graficos_saida",
+        help="Pasta onde os PNGs serão salvos (padrão: graficos_saida)",
+    )
+    parser.add_argument(
+        "--retornar-neutro",
+        action="store_true",
+        help="Inclui o ponto final de retorno neutro na curva de referência enviada",
+    )
+    parser.add_argument(
+        "--duracao-retorno",
+        type=float,
+        default=2.0,
+        help="Duração do retorno neutro se --retornar-neutro for usado (padrão: 2.0)",
+    )
+    parser.add_argument(
+        "--mostrar",
+        action="store_true",
+        help="Abre as janelas dos gráficos além de salvar os PNGs",
+    )
+    args, _ = parser.parse_known_args(ros_args)
+    return args
+
+
+def main(args=None):
+    cli_args = parse_args(args)
+    juntas = GRUPOS_JUNTA[cli_args.grupo]
+
+    cmd_data = carregar_referencia_csv(
+        csv_path=cli_args.csv,
+        juntas=juntas,
+        retornar_neutro=cli_args.retornar_neutro,
+        duracao_retorno=cli_args.duracao_retorno,
+    )
+
+    if cli_args.log:
+        gt_data = carregar_log_gazebo(cli_args.log, juntas)
+    else:
+        log_out = cli_args.salvar_log or f"log_gazebo_{cli_args.grupo}.csv"
+        rclpy.init(args=args)
+        try:
+            gravar_ground_truth_ros(
+                juntas=juntas,
+                caminho_saida=log_out,
+                limiar_movimento=cli_args.limiar,
+            )
+        finally:
+            rclpy.shutdown()
+        gt_data = carregar_log_gazebo(log_out, juntas)
+
+    gerar_graficos(
+        grupo=cli_args.grupo,
+        juntas=juntas,
+        cmd_data=cmd_data,
+        gt_data=gt_data,
+        saida_dir=cli_args.saida_dir,
+        mostrar=cli_args.mostrar,
+    )
+
+
+if __name__ == "__main__":
+    main()
