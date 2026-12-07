@@ -78,6 +78,7 @@ class PepperPartPlayer(Node):
         retornar_neutro: bool,
         duracao_retorno: float,
         tempo_extra: Optional[float],
+        tempo_aproximacao: float,
     ):
         super().__init__("pepper_part_player")
         self.grupo = grupo
@@ -87,6 +88,7 @@ class PepperPartPlayer(Node):
         self.max_pontos = max_pontos
         self.retornar_neutro = retornar_neutro
         self.duracao_retorno = max(0.2, duracao_retorno)
+        self.tempo_aproximacao = max(0.0, tempo_aproximacao)
 
         if tempo_extra is not None:
             self.tempo_extra = max(0.0, tempo_extra)
@@ -106,7 +108,7 @@ class PepperPartPlayer(Node):
     def _joint_state_cb(self, msg: JointState):
         for name, pos in zip(msg.name, msg.position):
             if name in self.target_joints:
-                self.current_positions[name] = pos
+                self.current_positions[name] = float(pos)
 
     def _now_sec(self) -> float:
         ns = self.get_clock().now().nanoseconds
@@ -116,6 +118,7 @@ class PepperPartPlayer(Node):
         traj = JointTrajectory()
         traj.joint_names = self.target_joints
 
+        pontos_csv = []
         with open(self.csv_path, mode="r", encoding="utf-8") as f:
             sample = f.read(2048)
             f.seek(0)
@@ -161,13 +164,31 @@ class PepperPartPlayer(Node):
                     val = clean_row.get(j, "")
                     positions.append(float(val) if val not in (None, "") else 0.0)
 
-                point = JointTrajectoryPoint()
-                point.positions = positions
-                point.time_from_start = _sec_to_duration(rel_t)
-                traj.points.append(point)
+                pontos_csv.append((rel_t, positions))
 
-                if self.max_pontos is not None and len(traj.points) >= self.max_pontos:
+                if self.max_pontos is not None and len(pontos_csv) >= self.max_pontos:
                     break
+
+        if not pontos_csv:
+            return traj
+
+        offset_t = self.tempo_aproximacao if self.tempo_aproximacao > 0.0 else 0.0
+        if offset_t > 0.0:
+            primeiras_pos = pontos_csv[0][1]
+            pos_iniciais = [
+                float(self.current_positions.get(j, primeiras_pos[idx]))
+                for idx, j in enumerate(self.target_joints)
+            ]
+            ponto_inicio = JointTrajectoryPoint()
+            ponto_inicio.positions = pos_iniciais
+            ponto_inicio.time_from_start = _sec_to_duration(0.0)
+            traj.points.append(ponto_inicio)
+
+        for rel_t, positions in pontos_csv:
+            point = JointTrajectoryPoint()
+            point.positions = positions
+            point.time_from_start = _sec_to_duration(rel_t + offset_t)
+            traj.points.append(point)
 
         if self.retornar_neutro and traj.points:
             ultimo_t = _duration_to_sec(traj.points[-1].time_from_start)
@@ -183,17 +204,17 @@ class PepperPartPlayer(Node):
         return traj
 
     def execute(self):
-        traj = self.load_trajectory_from_csv()
-        if not traj.points:
-            self.get_logger().error("Nenhum ponto encontrado para os filtros informados.")
-            return
-
         self.get_logger().info("Aguardando conexão com o controlador no Gazebo...")
         while rclpy.ok() and self.publisher_.get_subscription_count() == 0:
             rclpy.spin_once(self, timeout_sec=0.2)
 
-        for _ in range(5):
+        for _ in range(10):
             rclpy.spin_once(self, timeout_sec=0.1)
+
+        traj = self.load_trajectory_from_csv()
+        if not traj.points:
+            self.get_logger().error("Nenhum ponto encontrado para os filtros informados.")
+            return
 
         dur_total = _duration_to_sec(traj.points[-1].time_from_start)
         monitor_total = dur_total + self.tempo_extra
@@ -257,6 +278,12 @@ def parse_args(ros_args=None):
         help="Limita a quantidade de pontos enviados (útil para teste rápido)",
     )
     parser.add_argument(
+        "--tempo-aproximacao",
+        type=float,
+        default=1.0,
+        help="Tempo (s) para aproximar suavemente da pose atual até o início do CSV (padrão: 1.0)",
+    )
+    parser.add_argument(
         "--retornar-neutro",
         "--retornar-zero",
         dest="retornar_neutro",
@@ -291,6 +318,7 @@ def main(args=None):
         retornar_neutro=cli_args.retornar_neutro,
         duracao_retorno=cli_args.duracao_retorno,
         tempo_extra=cli_args.tempo_extra,
+        tempo_aproximacao=cli_args.tempo_aproximacao,
     )
     try:
         node.execute()
