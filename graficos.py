@@ -44,7 +44,7 @@ POSICAO_NEUTRA: Dict[str, float] = {
 }
 
 MARCOS_TEMPO: List[Tuple[float, str]] = [
-    (3.25, "P1 ini (3.25s)"),
+    (3.25, "P1 (3.25s)"),
     (7.82, "P1→P2 (7.82s)"),
     (12.00, "P2→P3 (12.0s)"),
     (15.98, "P3→P4 (15.98s)"),
@@ -342,7 +342,7 @@ def gerar_graficos(
         diffs = [(a - b) ** 2 for a, b in zip(y_cmd_interp, y_gt)]
         rmse = (sum(diffs) / len(diffs)) ** 0.5
 
-        fig, ax = plt.subplots(figsize=(11, 5))
+        fig, ax = plt.subplots(figsize=(11.5, 5.5))
 
         ax.plot(
             t_cmd,
@@ -359,31 +359,41 @@ def gerar_graficos(
             linestyle="--",
         )
 
-        y_min, y_max = ax.get_ylim()
-        span = y_max - y_min if y_max > y_min else 1.0
+        # Rótulos na mesma linha logo acima do topo do gráfico, sem sobreposição
+        trans_topo = ax.get_xaxis_transform()
+        x_lim_min, x_lim_max = ax.get_xlim()
+        largura_x = max(x_lim_max - x_lim_min, 1.0)
+        ultimo_x_rotulo = None
 
-        for idx_m, (t_mark, rotulo) in enumerate(MARCOS_TEMPO):
+        for t_mark, rotulo in MARCOS_TEMPO:
             t_mark_deslocado = t_mark + offset_t
             ax.axvline(
                 x=t_mark_deslocado,
-                color="gray",
+                color="#888888",
                 linestyle=":",
                 linewidth=1.1,
-                alpha=0.85,
+                alpha=0.8,
             )
-            y_pos = y_max - (0.04 + 0.06 * (idx_m % 3)) * span
-            ax.text(
-                t_mark_deslocado + 0.12,
-                y_pos,
-                rotulo,
-                rotation=90,
-                verticalalignment="top",
-                fontsize=8,
-                color="#333333",
-            )
+            if (
+                ultimo_x_rotulo is None
+                or (t_mark_deslocado - ultimo_x_rotulo) / largura_x >= 0.09
+            ):
+                ax.text(
+                    t_mark_deslocado,
+                    1.015,
+                    rotulo,
+                    transform=trans_topo,
+                    ha="center",
+                    va="bottom",
+                    fontsize=7.5,
+                    color="#333333",
+                    clip_on=False,
+                )
+                ultimo_x_rotulo = t_mark_deslocado
 
         ax.set_title(
-            f"{grupo} — {junta} | Comando vs. Ground Truth Gazebo (RMSE: {rmse:.4f} rad)"
+            f"{grupo} — {junta} | Comando vs. Ground Truth Gazebo (RMSE: {rmse:.4f} rad)",
+            pad=26,
         )
         ax.set_xlabel("Tempo relativo ao início do movimento (s)")
         ax.set_ylabel("Posição articular (rad)")
@@ -392,7 +402,7 @@ def gerar_graficos(
 
         fig.tight_layout()
         caminho_img = os.path.join(saida_dir, f"grafico_{grupo}_{junta}.png")
-        fig.savefig(caminho_img, dpi=150)
+        fig.savefig(caminho_img, dpi=150, bbox_inches="tight")
         print(f"[OK] Gerado: {caminho_img}")
 
         if mostrar:
