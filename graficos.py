@@ -165,7 +165,6 @@ class JointStatesRecorder(Node):
                 self.raw_buffer.append((now, estado_grupo))
                 return
 
-            # Atualiza levemente a baseline enquanto o robô está parado
             moveu = any(
                 abs(estado_grupo[j] - self.baseline_pos[j]) > self.limiar_movimento
                 for j in self.juntas
@@ -174,18 +173,15 @@ class JointStatesRecorder(Node):
                 for j in self.juntas:
                     self.baseline_pos[j] = 0.9 * self.baseline_pos[j] + 0.1 * estado_grupo[j]
                 self.raw_buffer.append((now, estado_grupo))
-                # Mantém só os últimos ~0.5s antes do início
                 if len(self.raw_buffer) > 30:
                     self.raw_buffer.pop(0)
                 return
 
-            # Movimento detectado! Fixa t = 0 nesse instante
             self.t_movimento_inicio = now
             self.get_logger().info(
                 f"Movimento detectado em ROS time {now:.2f}s -> definindo t = 0.0s."
             )
 
-            # Inclui um pequeno pré-roll (até 0.2s antes) para mostrar o início limpo
             for t_prev, est_prev in self.raw_buffer:
                 t_rel_prev = t_prev - self.t_movimento_inicio
                 if t_rel_prev >= -0.2:
@@ -301,9 +297,19 @@ def gerar_graficos(
         t_cmd, y_cmd = cmd_data[junta]
         t_gt, y_gt = gt_data[junta]
 
-        if not t_gt or not y_gt:
-            print(f"[AVISO] Sem dados de ground truth para a junta '{junta}'. Pulando.")
+        if not t_cmd or not t_gt or not y_gt:
+            print(f"[AVISO] Sem dados suficientes para a junta '{junta}'. Pulando.")
             continue
+
+        # Recorta o ground truth do Gazebo para encerrar junto com a linha azul (t_cmd[-1])
+        t_max_cmd = t_cmd[-1]
+        pares_gt = [(t, y) for t, y in zip(t_gt, y_gt) if t <= t_max_cmd]
+        if not pares_gt:
+            print(
+                f"[AVISO] Sem dados de ground truth dentro do intervalo para '{junta}'. Pulando."
+            )
+            continue
+        t_gt, y_gt = map(list, zip(*pares_gt))
 
         y_cmd_interp = _interpolar_serie(t_gt, t_cmd, y_cmd)
         diffs = [(a - b) ** 2 for a, b in zip(y_cmd_interp, y_gt)]
