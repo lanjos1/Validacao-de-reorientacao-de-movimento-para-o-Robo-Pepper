@@ -82,6 +82,8 @@ def _detect_and_read_csv(path: str) -> Tuple[List[str], List[Dict[str, str]]]:
 def carregar_referencia_csv(
     csv_path: str,
     juntas: List[str],
+    tempo_aproximacao: float = 1.0,
+    pos_inicial_aprox: Optional[Dict[str, float]] = None,
     retornar_neutro: bool = False,
     duracao_retorno: float = 2.0,
 ) -> Dict[str, Tuple[List[float], List[float]]]:
@@ -90,8 +92,8 @@ def carregar_referencia_csv(
         raise ValueError(f"CSV vazio ou sem cabeçalho: {csv_path}")
 
     time_col = "TimeStamp" if "TimeStamp" in fieldnames else fieldnames[0]
-    tempos: List[float] = []
-    series: Dict[str, List[float]] = {j: [] for j in juntas}
+    tempos_csv: List[float] = []
+    series_csv: Dict[str, List[float]] = {j: [] for j in juntas}
 
     t0: Optional[float] = None
     last_t = -0.05
@@ -109,11 +111,34 @@ def carregar_referencia_csv(
             rel_t = last_t + 0.05
         last_t = rel_t
 
-        tempos.append(rel_t)
+        tempos_csv.append(rel_t)
         for j in juntas:
             v_str = row.get(j, "")
             val = float(v_str) if v_str not in (None, "") else 0.0
-            series[j].append(val)
+            series_csv[j].append(val)
+
+    if not tempos_csv:
+        return {j: ([], []) for j in juntas}
+
+    offset_t = max(0.0, tempo_aproximacao)
+    tempos: List[float] = []
+    series: Dict[str, List[float]] = {j: [] for j in juntas}
+
+    if offset_t > 0.0:
+        tempos.append(0.0)
+        for j in juntas:
+            fallback_ini = series_csv[j][0]
+            v_ini = (
+                float(pos_inicial_aprox[j])
+                if (pos_inicial_aprox is not None and j in pos_inicial_aprox)
+                else float(POSICAO_NEUTRA.get(j, fallback_ini))
+            )
+            series[j].append(v_ini)
+
+    for idx_t, rel_t in enumerate(tempos_csv):
+        tempos.append(rel_t + offset_t)
+        for j in juntas:
+            series[j].append(series_csv[j][idx_t])
 
     if retornar_neutro and tempos:
         t_final = tempos[-1] + max(0.2, duracao_retorno)
@@ -282,6 +307,7 @@ def gerar_graficos(
     cmd_data: Dict[str, Tuple[List[float], List[float]]],
     gt_data: Dict[str, Tuple[List[float], List[float]]],
     saida_dir: str,
+    tempo_aproximacao: float = 1.0,
     mostrar: bool = False,
 ):
     try:
@@ -292,6 +318,7 @@ def gerar_graficos(
         ) from exc
 
     os.makedirs(saida_dir, exist_ok=True)
+    offset_t = max(0.0, tempo_aproximacao)
 
     for junta in juntas:
         t_cmd, y_cmd = cmd_data[junta]
@@ -336,8 +363,9 @@ def gerar_graficos(
         span = y_max - y_min if y_max > y_min else 1.0
 
         for idx_m, (t_mark, rotulo) in enumerate(MARCOS_TEMPO):
+            t_mark_deslocado = t_mark + offset_t
             ax.axvline(
-                x=t_mark,
+                x=t_mark_deslocado,
                 color="gray",
                 linestyle=":",
                 linewidth=1.1,
@@ -345,7 +373,7 @@ def gerar_graficos(
             )
             y_pos = y_max - (0.04 + 0.06 * (idx_m % 3)) * span
             ax.text(
-                t_mark + 0.12,
+                t_mark_deslocado + 0.12,
                 y_pos,
                 rotulo,
                 rotation=90,
@@ -406,6 +434,12 @@ def parse_args(ros_args=None):
         help="Desvio mínimo em radianos para detectar o início do movimento (padrão: 0.015)",
     )
     parser.add_argument(
+        "--tempo-aproximacao",
+        type=float,
+        default=1.0,
+        help="Mesmo tempo (s) de aproximação inicial usado no movimento.py (padrão: 1.0)",
+    )
+    parser.add_argument(
         "--saida-dir",
         default="graficos_saida",
         help="Pasta onde os PNGs serão salvos (padrão: graficos_saida)",
@@ -434,13 +468,6 @@ def main(args=None):
     cli_args = parse_args(args)
     juntas = GRUPOS_JUNTA[cli_args.grupo]
 
-    cmd_data = carregar_referencia_csv(
-        csv_path=cli_args.csv,
-        juntas=juntas,
-        retornar_neutro=cli_args.retornar_neutro,
-        duracao_retorno=cli_args.duracao_retorno,
-    )
-
     if cli_args.log:
         gt_data = carregar_log_gazebo(cli_args.log, juntas)
     else:
@@ -456,12 +483,26 @@ def main(args=None):
             rclpy.shutdown()
         gt_data = carregar_log_gazebo(log_out, juntas)
 
+    pos_inicial_aprox = {
+        j: gt_data[j][1][0] for j in juntas if gt_data[j][1]
+    }
+
+    cmd_data = carregar_referencia_csv(
+        csv_path=cli_args.csv,
+        juntas=juntas,
+        tempo_aproximacao=cli_args.tempo_aproximacao,
+        pos_inicial_aprox=pos_inicial_aprox,
+        retornar_neutro=cli_args.retornar_neutro,
+        duracao_retorno=cli_args.duracao_retorno,
+    )
+
     gerar_graficos(
         grupo=cli_args.grupo,
         juntas=juntas,
         cmd_data=cmd_data,
         gt_data=gt_data,
         saida_dir=cli_args.saida_dir,
+        tempo_aproximacao=cli_args.tempo_aproximacao,
         mostrar=cli_args.mostrar,
     )
 
