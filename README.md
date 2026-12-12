@@ -4,6 +4,12 @@ Projeto desenvolvido em **ROS 2 Galactic** com o objetivo de implementar e avali
 
 ---
 
+## Vídeo de Demonstração
+
+* **[Assistir à execução simultânea no Ignition Gazebo (`movimento_2.py`)](https://drive.google.com/file/d/1Pm0scw0WXuZFu1-gPIy9mVsjsCqPCY7a/view?usp=drivesdk)**
+
+---
+
 ## Créditos e Trabalhos Base
 
 ### 1. Modelo Digital Twin do Pepper (Ignition Gazebo & MoveIt 2)
@@ -68,33 +74,63 @@ cd /root/ws/src/pepper_robot
 *(Opcional)* Garanta permissão de execução aos scripts Python:
 
 ```bash
-chmod +x graficos.py movimento.py
+chmod +x movimento.py movimento_2.py graficos.py calcular_metricas_poses.py gravar_joint_states.py
 ```
 
 ---
 
-## Execução da Trajetória e Validação Quantitativa
+## Execução Simultânea e Coleta de Dados
 
-Para sincronizar automaticamente o eixo de tempo (`t = 0.0s`) com o início real do movimento do robô no simulador, inicie primeiro o script de gravação/análise (`graficos.py`) e em seguida o reprodutor de trajetória (`movimento.py`).
+### Mover todas as partes do robô simultaneamente (`movimento_2.py`)
+Para executar os grupos articulares (`braco_direito`, `braco_esquerdo` e `cabeca`) ao mesmo tempo — ideal para visualização completa ou gravação de vídeo:
 
-### Passo 1 — Iniciar o monitoramento e geração de gráficos (Terminal 2)
 ```bash
-python3 graficos.py braco_direito --retornar-neutro --ros-args -p use_sim_time:=true
+python3 movimento_2.py todos --t-start 10.0 --t-end 16 --retornar-neutro --ros-args -p use_sim_time:=true
 ```
-> O script ficará aguardando o início do movimento em `/joint_states`. **Pressione `Ctrl+C` apenas após o robô finalizar toda a execução** para salvar o log (`log_gazebo_braco_direito.csv`) e gerar os gráficos comparativos em `graficos_saida/`.
 
-### Passo 2 — Executar a trajetória no Pepper (Terminal 3)
-Abra um terceiro terminal (`docker exec -it pepper_container bash`), entre em `/root/ws/src/pepper_robot` e execute:
+### Gerar tabela de juntas e limites articulares (`gravar_joint_states.py`)
+Para registrar os estados publicados em `/joint_states` e gerar a tabela com os valores mínimos, máximos e limites articulares observados durante a execução do `movimento_2.py`:
+
+```bash
+python3 gravar_joint_states.py --ros-args -p use_sim_time:=true
+```
+
+---
+
+## Validação Quantitativa e Gráficos por Grupo
+
+Para sincronizar automaticamente o eixo de tempo (`t = 0.0s`) com o início real do movimento do robô no simulador, execute o fluxo abaixo para cada parte do corpo (`braco_direito`, `braco_esquerdo`, `cabeca`). Inicie primeiro o script de monitoramento (Terminal 2) e em seguida o reprodutor de trajetória (Terminal 3).
+
+### Passo 1 — Iniciar o monitoramento de métricas e gráficos (Terminal 2)
+
+```bash
+python3 calcular_metricas_poses.py braco_direito --retornar-neutro --ros-args -p use_sim_time:=true
+```
+
+> O script ficará aguardando o início do movimento em `/joint_states`. **Pressione `Ctrl+C` apenas após o robô finalizar toda a execução** para:
+> * salvar o log (`log_gazebo_<grupo>.csv`);
+> * gerar os gráficos comparativos em `graficos_saida/`;
+> * exportar a tabela com **RMSE, MAE, Erro Máximo Absoluto e Coeficiente de Correlação de Pearson ($r$)** por pose (`metricas_<grupo>.csv`).
+
+### Passo 2 — Executar a trajetória do grupo no Pepper (Terminal 3)
+Abra um terceiro terminal (`docker exec -it pepper_container bash`), entre em `/root/ws/src/pepper_robot` e dispare o mesmo grupo articular:
 
 ```bash
 python3 movimento.py braco_direito --retornar-neutro --ros-args -p use_sim_time:=true
+```
+
+### Alternativa — apenas gráficos e RMSE (`graficos.py`)
+Caso deseje gerar apenas os gráficos e o RMSE, sem o relatório completo das demais métricas por pose, utilize o `graficos.py` no Passo 1:
+
+```bash
+python3 graficos.py braco_direito --retornar-neutro --ros-args -p use_sim_time:=true
 ```
 
 ---
 
 ## Segmentação Temporal do Vídeo de Referência (ZED 2i)
 
-O vídeo gravado com a câmera estéreo ZED 2i contém movimentos da parte superior do corpo divididos em **6 poses sequenciais**, utilizadas como marcos verticais nos gráficos gerados por `graficos.py`:
+O vídeo gravado com a câmera estéreo ZED 2i contém movimentos da parte superior do corpo divididos em **6 poses sequenciais**, utilizadas como marcos verticais nos gráficos e janelas de avaliação gerados por `graficos.py` e `calcular_metricas_poses.py`:
 
 | Pose | Frame Inicial | Tempo Inicial | Frame Final | Tempo Final |
 | :--- | :---: | :---: | :---: | :---: |
@@ -110,24 +146,39 @@ O vídeo gravado com a câmera estéreo ZED 2i contém movimentos da parte super
 ## Referência dos Scripts
 
 ### `movimento.py`
-Lê as trajetórias articulares de um arquivo CSV e publica comandos `trajectory_msgs/msg/JointTrajectory` para o controlador correspondente no Gazebo.
+Movimenta o robô por grupo articular (`braco_direito`, `braco_esquerdo`, `cabeca` ou `tronco`), publicando comandos `trajectory_msgs/msg/JointTrajectory` a partir de um arquivo CSV.
 
 * **`grupo`** *(argumento posicional)*: define qual grupo articular será movimentado (`braco_direito`, `braco_esquerdo`, `cabeca` ou `tronco`; padrão: `braco_direito`).
 * **`--csv`**: caminho do arquivo CSV de entrada (padrão: `trajetoria_pepper_v2_alta_res.csv`).
 * **`--t-start` e `--t-end`**: filtram o intervalo de tempo (`TimeStamp`, em segundos) do CSV para reproduzir apenas um trecho ou pose específica.
 * **`--max-pontos`**: limita a quantidade máxima de pontos enviados do CSV (útil para testes rápidos).
+* **`--tempo-aproximacao`**: tempo (em segundos) para aproximar suavemente da pose atual até o início do CSV (padrão: `1.0`).
 * **`--retornar-neutro` (ou `--retornar-zero`)**: adiciona um ponto final suave levando todas as juntas do grupo para `POSICAO_NEUTRA`.
 * **`--duracao-retorno`**: tempo (em segundos) após o último ponto do CSV para concluir o retorno à posição neutra (padrão: `2.0`).
 * **`--tempo-extra`**: tempo adicional (em segundos) de monitoramento de `/joint_states` após o término da trajetória antes de encerrar o nó.
 
-### `graficos.py`
-Registra os estados reais das juntas no Gazebo (`/joint_states`), alinha temporalmente com a referência comandada, calcula o **RMSE** por junta e gera gráficos individuais com os marcos das 6 poses.
+### `movimento_2.py`
+Movimenta múltiplos grupos ou o robô todo simultaneamente (utilizado para execução completa e gravação do [vídeo de demonstração](https://drive.google.com/file/d/1Pm0scw0WXuZFu1-gPIy9mVsjsCqPCY7a/view?usp=drivesdk)).
+
+* **`grupo` / `--grupos`**: aceita `todos` (executa `braco_direito`, `braco_esquerdo` e `cabeca` em paralelo) ou uma lista explícita de grupos (ex.: `--grupos braco_direito braco_esquerdo cabeca`).
+* **Demais parâmetros** (`--csv`, `--t-start`, `--t-end`, `--tempo-aproximacao`, `--retornar-neutro`, `--duracao-retorno`, `--tempo-extra`): funcionam da mesma forma que no `movimento.py`, sincronizados em um mesmo instante inicial.
+
+### `calcular_metricas_poses.py`
+Registra os estados reais das juntas no Gazebo (`/joint_states`), alinha temporalmente com a referência comandada, gera os gráficos individuais por junta e calcula todas as métricas quantitativas (**RMSE, MAE, Erro Máximo Absoluto e Coeficiente de Correlação de Pearson $r$**), tanto na janela completa quanto em cada uma das 6 poses.
 
 * **`grupo`** *(argumento posicional)*: grupo articular a ser avaliado (`braco_direito`, `braco_esquerdo`, `cabeca` ou `tronco`; padrão: `braco_direito`).
 * **`--csv`**: CSV de referência com os ângulos comandados (padrão: `trajetoria_pepper_v2_alta_res.csv`).
-* **`--log`**: caminho de um log `/joint_states` já gravado anteriormente (permite replotar os gráficos offline sem rodar o Gazebo novamente).
-* **`--salvar-log`**: nome/caminho do CSV de saída do *ground truth* gravado (padrão: `log_gazebo_<grupo>.csv`).
+* **`--log`**: caminho de um log `/joint_states` já gravado anteriormente (permite recalcular métricas e gráficos offline).
+* **`--salvar-log`**: caminho do CSV de saída do *ground truth* gravado (padrão: `log_gazebo_<grupo>.csv`).
+* **`--saida-metricas`**: caminho do CSV de saída das métricas calculadas (padrão: `metricas_<grupo>.csv`).
 * **`--limiar`**: deslocamento mínimo (em radianos) para detectar automaticamente o instante `t = 0.0s` do início do movimento (padrão: `0.015`).
+* **`--tempo-aproximacao`**: tempo (em segundos) de aproximação inicial utilizado na execução (padrão: `1.0`).
 * **`--saida-dir`**: diretório onde as imagens `.png` serão salvas (padrão: `graficos_saida`).
 * **`--retornar-neutro`**: inclui a rampa final de retorno neutro na curva de referência comandada.
 * **`--mostrar`**: exibe as janelas interativas do `matplotlib` além de salvar os arquivos `.png`.
+
+### `graficos.py`
+Versão focada exclusivamente na geração dos gráficos comparativos e no cálculo do RMSE global por junta para o grupo selecionado. Compartilha os mesmos parâmetros de linha de comando do `calcular_metricas_poses.py` (`grupo`, `--csv`, `--log`, `--salvar-log`, `--limiar`, `--tempo-aproximacao`, `--saida-dir`, `--retornar-neutro`, `--mostrar`), exceto `--saida-metricas`.
+
+### `gravar_joint_states.py`
+Assina o tópico `/joint_states` durante a execução de `movimento_2.py` e gera a tabela consolidada com os valores e limites articulares atingidos pelas juntas do robô.
