@@ -1,0 +1,13 @@
+Articulação,Movimento,Eixo de Rotação,Faixa no CSV (rad),Vel. Real no Gazebo (rad/s)
+LShoulderPitch,Articulação do ombro esquerdo frente e trás,X,-1.1066 a 1.3106,6.584
+LShoulderRoll,Articulação do ombro esquerdo direita e esquerda,Y,0.0000 a 1.4576,9.228
+LElbowRoll,Articulação do cotovelo esquerdo flexão e extensão,Y0,-1.5600 a -0.0060,9.228
+LElbowYaw,Torção da articulação do ombro esquerdo,Z0,-1.5708 a 1.5708,6.865
+RShoulderPitch,Articulação do ombro direito frente e trás,X,-1.1719 a 1.0393,3.542
+RShoulderRoll,Articulação do ombro direito direita e esquerda,Y,-1.5528 a 0.0000,5.828
+RElbowRoll,Articulação do cotovelo direito flexão e extensão,Y0,0.0860 a 1.5600,4.422
+RElbowYaw,Torção da articulação do ombro direito,Z0,-1.5708 a 1.5708,7.340
+HeadYaw,Torção da cabeça,Y,-0.6000 a 0.1350,2.425
+HeadPitch,Articulação da cabeça frente e trás,X,-0.7068 a 0.3441,3.352
+HipRoll,Articulação do quadril direita e esquerda,Z,-0.3433 a 0.2575,0.879
+HipPitch,Articulação do quadril frente e trás,X,0.0000 a 0.1495,0.030
