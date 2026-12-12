@@ -1,0 +1,36 @@
+grupo,janela,articulacao,rmse_rad,mae_rad,max_abs_err_rad,pearson_r
+braco_direito,Completa,RShoulderPitch,0.0063,0.0039,0.0469,1.000
+braco_direito,Completa,RShoulderRoll,0.0107,0.0069,0.1167,1.000
+braco_direito,Completa,RElbowYaw,0.0178,0.0077,0.0814,1.000
+braco_direito,Completa,RElbowRoll,0.0069,0.0030,0.0433,1.000
+braco_direito,Completa,RWristYaw,0.0057,0.0008,0.1056,N/D
+braco_direito,Primeira pose (4.25-8.82s),RShoulderPitch,0.0023,0.0015,0.0060,1.000
+braco_direito,Primeira pose (4.25-8.82s),RShoulderRoll,0.0047,0.0030,0.0216,0.999
+braco_direito,Primeira pose (4.25-8.82s),RElbowYaw,0.0145,0.0064,0.0406,0.999
+braco_direito,Primeira pose (4.25-8.82s),RElbowRoll,0.0043,0.0030,0.0144,1.000
+braco_direito,Primeira pose (4.25-8.82s),RWristYaw,0.0065,0.0013,0.0565,N/D
+braco_direito,Segunda pose (8.82-13.00s),RShoulderPitch,0.0013,0.0010,0.0053,0.998
+braco_direito,Segunda pose (8.82-13.00s),RShoulderRoll,0.0023,0.0012,0.0159,0.998
+braco_direito,Segunda pose (8.82-13.00s),RElbowYaw,0.0035,0.0005,0.0269,0.991
+braco_direito,Segunda pose (8.82-13.00s),RElbowRoll,0.0095,0.0033,0.0332,1.000
+braco_direito,Segunda pose (8.82-13.00s),RWristYaw,0.0000,0.0000,0.0000,N/D
+braco_direito,Terceira pose (13.00-16.98s),RShoulderPitch,0.0020,0.0017,0.0043,1.000
+braco_direito,Terceira pose (13.00-16.98s),RShoulderRoll,0.0054,0.0032,0.0186,1.000
+braco_direito,Terceira pose (13.00-16.98s),RElbowYaw,0.0119,0.0043,0.0406,1.000
+braco_direito,Terceira pose (13.00-16.98s),RElbowRoll,0.0000,0.0000,0.0000,0.000
+braco_direito,Terceira pose (13.00-16.98s),RWristYaw,0.0000,0.0000,0.0002,N/D
+braco_direito,Quarta pose (16.98-21.16s),RShoulderPitch,0.0065,0.0050,0.0286,1.000
+braco_direito,Quarta pose (16.98-21.16s),RShoulderRoll,0.0178,0.0113,0.1167,0.999
+braco_direito,Quarta pose (16.98-21.16s),RElbowYaw,0.0288,0.0152,0.0812,0.999
+braco_direito,Quarta pose (16.98-21.16s),RElbowRoll,0.0007,0.0001,0.0089,0.000
+braco_direito,Quarta pose (16.98-21.16s),RWristYaw,0.0062,0.0017,0.0390,N/D
+braco_direito,Quinta pose (21.16-22.88s),RShoulderPitch,0.0141,0.0114,0.0237,1.000
+braco_direito,Quinta pose (21.16-22.88s),RShoulderRoll,0.0084,0.0084,0.0084,N/D
+braco_direito,Quinta pose (21.16-22.88s),RElbowYaw,0.0000,0.0000,0.0000,N/D
+braco_direito,Quinta pose (21.16-22.88s),RElbowRoll,0.0061,0.0045,0.0138,0.995
+braco_direito,Quinta pose (21.16-22.88s),RWristYaw,0.0000,0.0000,0.0000,N/D
+braco_direito,Sexta pose (22.88-29.31s),RShoulderPitch,0.0062,0.0042,0.0152,1.000
+braco_direito,Sexta pose (22.88-29.31s),RShoulderRoll,0.0132,0.0101,0.0588,0.999
+braco_direito,Sexta pose (22.88-29.31s),RElbowYaw,0.0246,0.0117,0.0814,1.000
+braco_direito,Sexta pose (22.88-29.31s),RElbowRoll,0.0001,0.0000,0.0003,0.997
+braco_direito,Sexta pose (22.88-29.31s),RWristYaw,0.0106,0.0019,0.1056,N/D

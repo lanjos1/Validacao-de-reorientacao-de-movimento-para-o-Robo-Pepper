@@ -1,0 +1,36 @@
+grupo,janela,articulacao,rmse_rad,mae_rad,max_abs_err_rad,pearson_r
+braco_esquerdo,Completa,LShoulderPitch,0.0092,0.0042,0.0969,1.000
+braco_esquerdo,Completa,LShoulderRoll,0.0728,0.0234,0.6569,0.991
+braco_esquerdo,Completa,LElbowYaw,0.0160,0.0070,0.0812,1.000
+braco_esquerdo,Completa,LElbowRoll,0.0165,0.0055,0.1892,1.000
+braco_esquerdo,Completa,LWristYaw,0.0801,0.0220,0.4867,N/D
+braco_esquerdo,Primeira pose (4.25-8.82s),LShoulderPitch,0.0038,0.0018,0.0156,1.000
+braco_esquerdo,Primeira pose (4.25-8.82s),LShoulderRoll,0.1543,0.0873,0.6569,0.716
+braco_esquerdo,Primeira pose (4.25-8.82s),LElbowYaw,0.0214,0.0126,0.0677,1.000
+braco_esquerdo,Primeira pose (4.25-8.82s),LElbowRoll,0.0092,0.0041,0.0400,1.000
+braco_esquerdo,Primeira pose (4.25-8.82s),LWristYaw,0.2152,0.1536,0.4867,N/D
+braco_esquerdo,Segunda pose (8.82-13.00s),LShoulderPitch,0.0008,0.0006,0.0023,0.999
+braco_esquerdo,Segunda pose (8.82-13.00s),LShoulderRoll,0.0019,0.0008,0.0095,0.997
+braco_esquerdo,Segunda pose (8.82-13.00s),LElbowYaw,0.0128,0.0045,0.0406,1.000
+braco_esquerdo,Segunda pose (8.82-13.00s),LElbowRoll,0.0020,0.0011,0.0063,0.999
+braco_esquerdo,Segunda pose (8.82-13.00s),LWristYaw,0.0038,0.0007,0.0378,N/D
+braco_esquerdo,Terceira pose (13.00-16.98s),LShoulderPitch,0.0021,0.0016,0.0053,0.999
+braco_esquerdo,Terceira pose (13.00-16.98s),LShoulderRoll,0.0016,0.0013,0.0034,1.000
+braco_esquerdo,Terceira pose (13.00-16.98s),LElbowYaw,0.0131,0.0047,0.0408,1.000
+braco_esquerdo,Terceira pose (13.00-16.98s),LElbowRoll,0.0028,0.0018,0.0083,1.000
+braco_esquerdo,Terceira pose (13.00-16.98s),LWristYaw,0.0048,0.0010,0.0416,N/D
+braco_esquerdo,Quarta pose (16.98-21.16s),LShoulderPitch,0.0048,0.0036,0.0117,1.000
+braco_esquerdo,Quarta pose (16.98-21.16s),LShoulderRoll,0.1031,0.0499,0.4193,0.966
+braco_esquerdo,Quarta pose (16.98-21.16s),LElbowYaw,0.0144,0.0064,0.0406,0.999
+braco_esquerdo,Quarta pose (16.98-21.16s),LElbowRoll,0.0038,0.0013,0.0163,0.999
+braco_esquerdo,Quarta pose (16.98-21.16s),LWristYaw,0.0103,0.0027,0.0753,N/D
+braco_esquerdo,Quinta pose (21.16-22.88s),LShoulderPitch,0.0204,0.0125,0.0767,0.994
+braco_esquerdo,Quinta pose (21.16-22.88s),LShoulderRoll,0.0085,0.0084,0.0138,0.998
+braco_esquerdo,Quinta pose (21.16-22.88s),LElbowYaw,0.0000,0.0000,0.0006,N/D
+braco_esquerdo,Quinta pose (21.16-22.88s),LElbowRoll,0.0393,0.0167,0.1892,0.998
+braco_esquerdo,Quinta pose (21.16-22.88s),LWristYaw,0.0001,0.0000,0.0011,N/D
+braco_esquerdo,Sexta pose (22.88-29.31s),LShoulderPitch,0.0057,0.0041,0.0143,1.000
+braco_esquerdo,Sexta pose (22.88-29.31s),LShoulderRoll,0.0078,0.0065,0.0211,1.000
+braco_esquerdo,Sexta pose (22.88-29.31s),LElbowYaw,0.0161,0.0067,0.0541,1.000
+braco_esquerdo,Sexta pose (22.88-29.31s),LElbowRoll,0.0046,0.0016,0.0180,0.999
+braco_esquerdo,Sexta pose (22.88-29.31s),LWristYaw,0.0004,0.0000,0.0074,N/D

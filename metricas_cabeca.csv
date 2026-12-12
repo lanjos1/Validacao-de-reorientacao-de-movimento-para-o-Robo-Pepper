@@ -1,0 +1,15 @@
+grupo,janela,articulacao,rmse_rad,mae_rad,max_abs_err_rad,pearson_r
+cabeca,Completa,HeadYaw,0.0102,0.0035,0.0956,0.997
+cabeca,Completa,HeadPitch,0.0188,0.0104,0.0948,0.998
+cabeca,Primeira pose (4.25-8.82s),HeadYaw,0.0039,0.0013,0.0138,0.992
+cabeca,Primeira pose (4.25-8.82s),HeadPitch,0.0060,0.0043,0.0197,0.991
+cabeca,Segunda pose (8.82-13.00s),HeadYaw,0.0029,0.0012,0.0097,0.979
+cabeca,Segunda pose (8.82-13.00s),HeadPitch,0.0162,0.0098,0.0551,0.999
+cabeca,Terceira pose (13.00-16.98s),HeadYaw,0.0074,0.0042,0.0215,0.997
+cabeca,Terceira pose (13.00-16.98s),HeadPitch,0.0236,0.0094,0.0948,0.995
+cabeca,Quarta pose (16.98-21.16s),HeadYaw,0.0034,0.0013,0.0122,0.997
+cabeca,Quarta pose (16.98-21.16s),HeadPitch,0.0271,0.0144,0.0803,0.997
+cabeca,Quinta pose (21.16-22.88s),HeadYaw,0.0054,0.0035,0.0094,0.979
+cabeca,Quinta pose (21.16-22.88s),HeadPitch,0.0274,0.0184,0.0624,0.998
+cabeca,Sexta pose (22.88-29.31s),HeadYaw,0.0022,0.0007,0.0088,0.981
+cabeca,Sexta pose (22.88-29.31s),HeadPitch,0.0178,0.0105,0.0615,0.999
